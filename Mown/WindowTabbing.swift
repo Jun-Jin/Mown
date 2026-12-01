@@ -175,11 +175,14 @@ private final class WindowConfiguringView: NSView {
         //   1. `.preferred` reliably joins an *existing* tab group but fails to
         //      merge into a lone, un-grouped window — the ⌘T-from-a-single-window
         //      case. Detect that and merge explicitly.
-        //   2. Keep the tab bar visible even with a single tab (AppKit hides it
+        //   2. If the file landed next to a lone blank "Untitled" tab, close
+        //      that placeholder.
+        //   3. Keep the tab bar visible even with a single tab (AppKit hides it
         //      by default below two tabs).
         DispatchQueue.main.async { [weak window, fileURL] in
             guard let window else { return }
             if wantsTab { mergeIntoTabGroup(window, preferredHost: host) }
+            if fileURL != nil { closeLoneBlankUntitledTab(besides: window) }
             ensureTabBarVisible(window)
             // Re-apply after SwiftUI has finished wiring the document chrome,
             // which can re-show the titlebar title and re-derive the tab title.
@@ -223,6 +226,41 @@ private func mergeIntoTabGroup(_ window: NSWindow, preferredHost: NSWindow?) {
 
     host.addTabbedWindow(window, ordered: .above)
     window.makeKeyAndOrderFront(nil)
+}
+
+/// When a file opens into a tab group whose only other tab is a blank
+/// "Untitled" document (e.g. the empty window shown at launch), closes that
+/// placeholder so the file effectively replaces it — the classic NSDocument
+/// behavior that SwiftUI's `DocumentGroup` doesn't provide on its own.
+///
+/// "Blank" means untitled (no file on disk) and either unmodified or holding
+/// only whitespace, so closing it without a save prompt can't lose any work.
+private func closeLoneBlankUntitledTab(besides window: NSWindow) {
+    guard let others = window.tabGroup?.windows.filter({ $0 !== window }),
+          others.count == 1,
+          let untitled = owningDocument(of: others[0]),
+          isBlankUntitled(untitled)
+    else { return }
+    untitled.close()
+}
+
+private func owningDocument(of window: NSWindow) -> NSDocument? {
+    if let doc = window.windowController?.document as? NSDocument { return doc }
+    return NSDocumentController.shared.documents.first { doc in
+        doc.windowControllers.contains { $0.window === window }
+    }
+}
+
+private func isBlankUntitled(_ document: NSDocument) -> Bool {
+    guard document.fileURL == nil else { return false }
+    if !document.isDocumentEdited { return true }
+    // Edited but possibly emptied again (typed, then deleted everything).
+    // Snapshot the current contents through the document's own writer.
+    guard let type = document.fileType,
+          let data = (try? document.fileWrapper(ofType: type))?.regularFileContents
+    else { return false }
+    return String(decoding: data, as: UTF8.self)
+        .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 }
 
 /// Shows the window's tab bar if AppKit has it hidden, so it stays visible even
