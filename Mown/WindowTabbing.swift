@@ -65,6 +65,36 @@ enum DocumentTabbing {
         NSDocumentController.shared.newDocument(nil)
     }
 
+    /// Brings the `number`-th tab (1-based) of the front document window's tab
+    /// group to the front. Backs ⌘1…⌘8; out-of-range numbers do nothing, as
+    /// in Safari.
+    static func selectTab(number: Int) {
+        let tabs = frontTabs()
+        guard tabs.indices.contains(number - 1) else { return }
+        select(tabs[number - 1])
+    }
+
+    /// Brings the last tab to the front. Backs ⌘9 (Safari/Chrome convention).
+    static func selectLastTab() {
+        guard let last = frontTabs().last else { return }
+        select(last)
+    }
+
+    /// Tabs of the front document window in tab-bar order — a lone window
+    /// counts as one tab. Empty when the front window isn't a document window
+    /// (e.g. Settings).
+    private static func frontTabs() -> [NSWindow] {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow,
+              window.tabbingIdentifier == mownTabbingIdentifier
+        else { return [] }
+        return window.tabbedWindows ?? [window]
+    }
+
+    private static func select(_ window: NSWindow) {
+        window.tabGroup?.selectedWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
     /// Read once by the next window that attaches, then cleared.
     fileprivate static func consumePending() -> (pending: Bool, host: NSWindow?) {
         defer { pendingTab = false; pendingHost = nil }

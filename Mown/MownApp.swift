@@ -20,6 +20,20 @@ struct MownApp: App {
                 Button("New Tab") { DocumentTabbing.newTab() }
                     .keyboardShortcut("t", modifiers: .command)
             }
+            // Window ▸ Select Tab: ⌘1…⌘8 jump to that tab, ⌘9 to the last one,
+            // matching Safari and other tabbed macOS apps. Fixed, not
+            // rebindable. (Heading shortcuts use ⌥⌘1…6, so no clash.)
+            CommandGroup(after: .windowArrangement) {
+                Menu("Select Tab") {
+                    ForEach(1...8, id: \.self) { number in
+                        Button("Tab \(number)") { DocumentTabbing.selectTab(number: number) }
+                            .keyboardShortcut(KeyEquivalent(Character(String(number))),
+                                              modifiers: .command)
+                    }
+                    Button("Last Tab") { DocumentTabbing.selectLastTab() }
+                        .keyboardShortcut("9", modifiers: .command)
+                }
+            }
             // Re-read the frontmost document from disk (⌘R) — for when another
             // program has rewritten the open file. Disabled for untitled
             // documents, which have nothing on disk to reload.
